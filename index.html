@@ -33,7 +33,7 @@ select,input,textarea{background:var(--panel2);border:1px solid var(--line);bord
 #dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
 #dot.live{background:var(--up);box-shadow:0 0 6px var(--up)}
 #dot.demo{background:var(--gold)}
-main{display:grid;grid-template-columns:44px 1fr 330px;min-height:0}
+main{display:grid;grid-template-columns:44px 1fr;min-height:0}
 #tools{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:2px;padding:6px 4px;overflow-y:auto}
 #tools button{padding:7px 0;font:500 11px var(--mono);text-align:center}
 #tools hr{border:0;border-top:1px solid var(--line);width:100%;margin:4px 0}
@@ -44,7 +44,7 @@ main{display:grid;grid-template-columns:44px 1fr 330px;min-height:0}
 #legend .row{display:flex;gap:10px;align-items:center;pointer-events:auto;height:20px;color:var(--mut)}
 #legend .row button{padding:0 4px;font-size:11px}
 #banner{position:absolute;right:76px;top:8px;z-index:3;background:var(--panel2);border:1px solid var(--gold);color:var(--gold);padding:5px 9px;border-radius:4px;font:11px var(--mono);display:none;max-width:340px}
-#side{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+#side{display:none}
 #tabs{display:flex;border-bottom:1px solid var(--line)}
 #tabs button{flex:1;border-radius:0;padding:9px 0;border-bottom:2px solid transparent}
 #tabs button.on{background:transparent;color:var(--txt);border-bottom-color:var(--acc)}
