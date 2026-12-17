@@ -112,7 +112,7 @@ textarea.code{width:100%;height:260px;font:12px/1.5 var(--mono);resize:vertical;
   <div class="grp" id="tfs"></div><div class="sep"></div>
   <select id="ctype" aria-label="Chart type"><option value="candle">Candles</option><option value="hollow">Hollow candles</option><option value="ha">Heikin Ashi</option><option value="bar">OHLC bars</option><option value="line">Line</option><option value="area">Area</option></select>
   <button id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
-  <div id="price"><span id="px"></span><span id="status"><i id="dot"></i><span id="stxt">connecting</span></span></div>
+  <div id="price"><span id="px"></span><span id="status"><i id="dot"></i><span id="stxt"></span></span></div>
  </header>
  <main>
   <aside id="tools"></aside>
@@ -142,7 +142,8 @@ const S = {
   sym: 'XAUUSD', tf: '15m', candles: [], demo: false, live: false,
   comparisonCandles: [], lastBarClosed: false,
   ticks: { XAUUSD: null, XAGUSD: null }, daily: { XAUUSD: [], XAGUSD: [] },
-  loadingMore: false, noMore: false, ws: null, wsTimer: null, demoTimer: null, gen: 0
+  loadingMore: false, noMore: false, ws: null, wsTimer: null, wsWatchdog: null, wsPriceTimer: null,
+  lastWsMessage: 0, lastTradeAt: 0, pricePolling: false, tradeTimer: null, demoTimer: null, gen: 0
 };
 const hooks = { onData() {}, onTick() {}, onStatus() {} };
 
@@ -176,7 +177,7 @@ function setStatus(kind, txt) { S.live = kind === 'live'; S.demo = kind === 'dem
 
 async function loadSymbol() {
   const gen = ++S.gen;
-  closeWS(); clearInterval(S.demoTimer);
+  closeWS(); clearInterval(S.demoTimer); clearTimeout(S.tradeTimer); S.tradeTimer = null;
   S.noMore = false; S.candles = []; S.comparisonCandles = []; S.lastBarClosed = false;
   try {
     const c = await fetchKlines(S.sym, S.tf);
@@ -188,7 +189,7 @@ async function loadSymbol() {
       catch (e) { console.warn('SMT comparison feed unavailable', e); }
       if (gen !== S.gen) return;
     }
-    setStatus('live', 'LIVE');
+    setStatus('off', 'connecting');
     hooks.onData(true); openWS(gen);
   } catch (e) {
     if (gen !== S.gen) return;
@@ -231,27 +232,104 @@ function applyComparisonKline(k) {
   if (last && last.t === c.t) a[a.length - 1] = c; else if (!last || c.t > last.t) a.push(c); else return;
   hooks.onData(false, 0, true, false);
 }
+function applyTrade(d) {
+  const price = +d.p, timestamp = Math.floor((+d.T || Date.now()) / 1000);
+  if (!(price > 0) || !S.candles.length) return;
+  S.lastBarClosed = false;
+  const sec = TFS[S.tf], barTime = Math.floor(timestamp / sec) * sec, candles = S.candles;
+  let last = candles[candles.length - 1];
+  if (barTime < last.t) return;
+  if (barTime > last.t) {
+    while (last.t + sec < barTime) {
+      candles.push({ t: last.t + sec, o: last.c, h: last.c, l: last.c, c: last.c, v: 0 });
+      last = candles[candles.length - 1];
+    }
+    candles.push({ t: barTime, o: price, h: price, l: price, c: price, v: 0 });
+  } else {
+    last.c = price;
+    last.h = Math.max(last.h, price);
+    last.l = Math.min(last.l, price);
+  }
+  const tick = S.ticks[S.sym] || {};
+  S.ticks[S.sym] = Object.assign({}, tick, { price });
+  S.lastTradeAt = Date.now();
+  if (!S.tradeTimer) {
+    const gen = S.gen;
+    S.tradeTimer = setTimeout(() => {
+      S.tradeTimer = null;
+      if (gen === S.gen) hooks.onData(false, 0, true, false);
+    }, 250);
+  }
+}
 function openWS(gen) {
+  if (gen !== S.gen) return;
   const streamList = [`${SYMS[S.sym].b.toLowerCase()}@kline_${BI[S.tf]}`, 'xauusdt@ticker', 'xagusdt@ticker'];
+  streamList.push(`${SYMS[S.sym].b.toLowerCase()}@aggTrade`);
   if (S.sym === 'XAUUSD') streamList.push(`xagusdt@kline_${BI[S.tf]}`);
   const streams = streamList.join('/');
   const ws = new WebSocket(WSURL + streams); S.ws = ws;
+  const connectedAt = Date.now();
+  clearInterval(S.wsWatchdog);
+  S.wsWatchdog = setInterval(() => {
+    if (gen !== S.gen || ws !== S.ws) return;
+    if (ws.readyState === WebSocket.CONNECTING && Date.now() - connectedAt > 15000) ws.close();
+    else if (ws.readyState === WebSocket.OPEN && Date.now() - S.lastWsMessage > 15000) ws.close();
+  }, 5000);
+  S.wsPriceTimer = setInterval(async () => {
+    if (gen !== S.gen || ws !== S.ws || ws.readyState !== WebSocket.OPEN || Date.now() - S.lastWsMessage <= 1500 || S.pricePolling) return;
+    S.pricePolling = true;
+    try {
+      const d = await getJSON(`${REST}/ticker/price?symbol=${SYMS[S.sym].b}`);
+      if (gen === S.gen && ws === S.ws) {
+        applyTrade({ p: d.price, T: Date.now() });
+        setStatus('off', 'stale stream · REST updates');
+      }
+    } catch (e) {
+      if (gen === S.gen) console.warn('Live price fallback failed', e);
+    } finally { S.pricePolling = false; }
+  }, 1000);
+  ws.onopen = () => {
+    if (gen !== S.gen || ws !== S.ws) return;
+    S.lastWsMessage = Date.now();
+    setStatus('live', 'LIVE');
+  };
   ws.onmessage = ev => {
+    if (gen !== S.gen || ws !== S.ws) return;
+    S.lastWsMessage = Date.now();
+    if (!S.live) setStatus('live', 'LIVE');
     const m = JSON.parse(ev.data), d = m.data; if (!d) return;
     if (d.e === 'kline') {
       if (d.s === SYMS[S.sym].b) applyKline(d.k, S.sym);
       else if (S.sym === 'XAUUSD' && d.s === SYMS.XAGUSD.b) applyComparisonKline(d.k);
     }
+    else if (d.e === 'aggTrade' && d.s === SYMS[S.sym].b) applyTrade(d);
     else if (d.e === '24hrTicker') {
       const sym = d.s === 'XAUUSDT' ? 'XAUUSD' : 'XAGUSD';
       S.ticks[sym] = { price: +d.c, chg: +d.P, chgAbs: +d.p, hi: +d.h, lo: +d.l, open: +d.o, vol: +d.q };
+      if (sym === S.sym && Date.now() - S.lastTradeAt > 1500) applyTrade({ p: d.c, T: d.E || Date.now() });
       hooks.onTick();
     }
   };
-  ws.onclose = () => { if (gen !== S.gen) return; setStatus('off', 'reconnecting'); S.wsTimer = setTimeout(() => { if (gen === S.gen) openWS(gen); }, 2500); };
+  ws.onclose = () => {
+    if (ws !== S.ws) return;
+    clearInterval(S.wsWatchdog); S.wsWatchdog = null;
+    clearInterval(S.wsPriceTimer); S.wsPriceTimer = null;
+    if (gen !== S.gen) return;
+    setStatus('off', 'reconnecting');
+    S.wsTimer = setTimeout(() => { if (gen === S.gen) openWS(gen); }, 2500);
+  };
   ws.onerror = () => ws.close();
 }
-function closeWS() { clearTimeout(S.wsTimer); if (S.ws) { S.ws.onclose = null; S.ws.close(); S.ws = null; } }
+function closeWS() {
+  clearTimeout(S.wsTimer); S.wsTimer = null;
+  clearInterval(S.wsWatchdog); S.wsWatchdog = null;
+  clearInterval(S.wsPriceTimer); S.wsPriceTimer = null;
+  if (S.ws) { S.ws.onclose = null; S.ws.close(); S.ws = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !S.ws || Date.now() - S.lastWsMessage <= 15000) return;
+  closeWS(); setStatus('off', 'reconnecting'); openWS(S.gen);
+});
 function startDemo(gen) {
   S.demoTimer = setInterval(() => {
     if (gen !== S.gen) return;
@@ -1441,8 +1519,9 @@ hooks.onData = (reset, added, live, barClosed) => {
   if (tab === 'mc' && !document.activeElement.matches('[data-mc]')) renderPane();
 };
 hooks.onTick = () => { if (tab === 'mkt') renderPane(); };
-hooks.onStatus = (kind, txt) => {
-  $('dot').className = kind === 'live' ? 'live' : kind === 'demo' ? 'demo' : ''; $('stxt').textContent = txt;
+hooks.onStatus = kind => {
+  $('dot').className = kind === 'live' ? 'live' : kind === 'demo' ? 'demo' : '';
+  $('stxt').textContent = kind === 'live' ? 'LIVE' : kind === 'demo' ? 'DEMO' : '';
   const b = $('banner'); if (kind === 'demo') { b.style.display = 'block'; b.textContent = 'Live feed unreachable. Showing simulated DEMO prices. Check your network connection.'; } else b.style.display = 'none';
 };
 
