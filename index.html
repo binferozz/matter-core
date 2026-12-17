@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MATTERCORE</title>
+<title>MATTER CORE</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 /* Layout: dense terminal. Top bar, tool rail, chart, right analysis panel. */
 :root{
-  --bg:#0a0c0f; --panel:#11141a; --panel2:#171b22; --line:#222831; --txt:#d6dbe2; --mut:#7a8594;
-  --gold:#e2b44c; --silver:#b4becb; --up:#2bb39a; --dn:#e5534b; --acc:#e2b44c;
+  --bg:#ffffff; --panel:#ffffff; --panel2:#f5f8fc; --line:#dbe3ec; --txt:#111827; --mut:#64748b;
+  --gold:#2563eb; --silver:#94a3b8; --up:#2563eb; --dn:#94a3b8; --acc:#1e3a8a; --bid:#1e3a8a;
+  --candleUp:#2563eb; --candleDown:#dc2626;
   --sans:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
 }
 *{box-sizing:border-box}
@@ -29,6 +30,7 @@ select,input,textarea{background:var(--panel2);border:1px solid var(--line);bord
 .grp{display:flex;gap:2px;align-items:center}
 .sep{width:1px;height:20px;background:var(--line)}
 #price{font:500 15px var(--mono);margin-left:auto;display:flex;gap:10px;align-items:center}
+#themeToggle{border-color:var(--line);background:var(--panel2);color:var(--txt);font-size:12px}
 #status{font:11px var(--mono);color:var(--mut);display:flex;align-items:center;gap:6px}
 #dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
 #dot.live{background:var(--up);box-shadow:0 0 6px var(--up)}
@@ -105,13 +107,11 @@ textarea.code{width:100%;height:260px;font:12px/1.5 var(--mono);resize:vertical;
 <body>
 <div id="app">
  <header id="top">
-  <div class="brand"><span class="mark"></span>MATTER<b>CORE</b></div>
+  <div class="brand"><span class="mark"></span>MATTER <b>CORE</b></div>
   <div class="grp" id="symTabs"></div><div class="sep"></div>
   <div class="grp" id="tfs"></div><div class="sep"></div>
   <select id="ctype" aria-label="Chart type"><option value="candle">Candles</option><option value="hollow">Hollow candles</option><option value="ha">Heikin Ashi</option><option value="bar">OHLC bars</option><option value="line">Line</option><option value="area">Area</option></select>
-  <button id="btnInd">Indicators</button>
-  <button id="btnMatter" class="on">MATTERCORE</button>
-  <button id="btnMine">+ My indicator</button>
+  <button id="themeToggle" type="button" aria-pressed="false">Dark mode</button>
   <div id="price"><span id="px"></span><span id="status"><i id="dot"></i><span id="stxt">connecting</span></span></div>
  </header>
  <main>
@@ -188,7 +188,7 @@ async function loadSymbol() {
       catch (e) { console.warn('SMT comparison feed unavailable', e); }
       if (gen !== S.gen) return;
     }
-    setStatus('live', 'LIVE · Binance');
+    setStatus('live', 'LIVE');
     hooks.onData(true); openWS(gen);
   } catch (e) {
     if (gen !== S.gen) return;
@@ -297,14 +297,14 @@ const ta = {
 
 /* An indicator returns { lines:[{name, v:[...], col, type:'line'|'hist'|'dots'|'step'}], levels:[..], range:[min,max]? } */
 const IND = {
-  sma: { name: 'SMA', desc: 'Simple moving average', pane: 'over', p: { n: 50 }, col: ['#58a6ff'], calc: (c, p) => ({ lines: [{ name: 'SMA ' + p.n, v: ta.sma(ta.src(c), p.n) }] }) },
-  ema: { name: 'EMA', desc: 'Exponential moving average', pane: 'over', p: { n: 20 }, col: ['#e2b44c'], calc: (c, p) => ({ lines: [{ name: 'EMA ' + p.n, v: ta.ema(ta.src(c), p.n) }] }) },
-  wma: { name: 'WMA', desc: 'Weighted moving average', pane: 'over', p: { n: 30 }, col: ['#c792ea'], calc: (c, p) => ({ lines: [{ name: 'WMA ' + p.n, v: ta.wma(ta.src(c), p.n) }] }) },
-  bb: { name: 'Bollinger Bands', desc: 'SMA ± k·σ', pane: 'over', p: { n: 20, k: 2 }, col: ['#58a6ff', '#58a6ff', '#58a6ff'], calc: (c, p) => { const s = ta.src(c), m = ta.sma(s, p.n), d = ta.mul(ta.std(s, p.n), p.k); return { lines: [{ name: 'Upper', v: ta.add(m, d) }, { name: 'Basis', v: m }, { name: 'Lower', v: ta.sub(m, d) }] }; } },
-  kc: { name: 'Keltner Channel', desc: 'EMA ± k·ATR', pane: 'over', p: { n: 20, k: 1.5 }, col: ['#ff9f6b', '#ff9f6b', '#ff9f6b'], calc: (c, p) => { const m = ta.ema(ta.src(c), p.n), a = ta.mul(ta.atr(c, p.n), p.k); return { lines: [{ name: 'Upper', v: ta.add(m, a) }, { name: 'Mid', v: m }, { name: 'Lower', v: ta.sub(m, a) }] }; } },
-  don: { name: 'Donchian Channel', desc: 'Highest high / lowest low', pane: 'over', p: { n: 20 }, col: ['#7ee0c3', '#7ee0c3', '#7ee0c3'], calc: (c, p) => { const u = ta.hh(c.map(x => x.h), p.n), l = ta.ll(c.map(x => x.l), p.n); return { lines: [{ name: 'Upper', v: u }, { name: 'Mid', v: u.map((x, i) => (x + l[i]) / 2) }, { name: 'Lower', v: l }] }; } },
-  vwap: { name: 'VWAP (daily reset)', desc: 'Volume weighted average price', pane: 'over', p: {}, col: ['#f2c94c'], calc: c => { const o = nan(c.length); let pv = 0, vv = 0, day = -1; c.forEach((x, i) => { const d = Math.floor(x.t / 86400); if (d !== day) { day = d; pv = 0; vv = 0; } const tp = (x.h + x.l + x.c) / 3; pv += tp * x.v; vv += x.v; o[i] = vv ? pv / vv : tp; }); return { lines: [{ name: 'VWAP', v: o }] }; } },
-  st: { name: 'Supertrend', desc: 'ATR trend follower', pane: 'over', p: { n: 10, k: 3 }, col: ['#2bb39a', '#e5534b'], calc: (c, p) => {
+  sma: { name: 'SMA', desc: 'Simple moving average', pane: 'over', p: { n: 50 }, col: ['#2563eb'], calc: (c, p) => ({ lines: [{ name: 'SMA ' + p.n, v: ta.sma(ta.src(c), p.n) }] }) },
+  ema: { name: 'EMA', desc: 'Exponential moving average', pane: 'over', p: { n: 20 }, col: ['#1e3a8a'], calc: (c, p) => ({ lines: [{ name: 'EMA ' + p.n, v: ta.ema(ta.src(c), p.n) }] }) },
+  wma: { name: 'WMA', desc: 'Weighted moving average', pane: 'over', p: { n: 30 }, col: ['#64748b'], calc: (c, p) => ({ lines: [{ name: 'WMA ' + p.n, v: ta.wma(ta.src(c), p.n) }] }) },
+  bb: { name: 'Bollinger Bands', desc: 'SMA ± k·σ', pane: 'over', p: { n: 20, k: 2 }, col: ['#2563eb', '#1e3a8a', '#2563eb'], calc: (c, p) => { const s = ta.src(c), m = ta.sma(s, p.n), d = ta.mul(ta.std(s, p.n), p.k); return { lines: [{ name: 'Upper', v: ta.add(m, d) }, { name: 'Basis', v: m }, { name: 'Lower', v: ta.sub(m, d) }] }; } },
+  kc: { name: 'Keltner Channel', desc: 'EMA ± k·ATR', pane: 'over', p: { n: 20, k: 1.5 }, col: ['#2563eb', '#1e3a8a', '#2563eb'], calc: (c, p) => { const m = ta.ema(ta.src(c), p.n), a = ta.mul(ta.atr(c, p.n), p.k); return { lines: [{ name: 'Upper', v: ta.add(m, a) }, { name: 'Mid', v: m }, { name: 'Lower', v: ta.sub(m, a) }] }; } },
+  don: { name: 'Donchian Channel', desc: 'Highest high / lowest low', pane: 'over', p: { n: 20 }, col: ['#64748b', '#1e3a8a', '#64748b'], calc: (c, p) => { const u = ta.hh(c.map(x => x.h), p.n), l = ta.ll(c.map(x => x.l), p.n); return { lines: [{ name: 'Upper', v: u }, { name: 'Mid', v: u.map((x, i) => (x + l[i]) / 2) }, { name: 'Lower', v: l }] }; } },
+  vwap: { name: 'VWAP (daily reset)', desc: 'Volume weighted average price', pane: 'over', p: {}, col: ['#1e3a8a'], calc: c => { const o = nan(c.length); let pv = 0, vv = 0, day = -1; c.forEach((x, i) => { const d = Math.floor(x.t / 86400); if (d !== day) { day = d; pv = 0; vv = 0; } const tp = (x.h + x.l + x.c) / 3; pv += tp * x.v; vv += x.v; o[i] = vv ? pv / vv : tp; }); return { lines: [{ name: 'VWAP', v: o }] }; } },
+  st: { name: 'Supertrend', desc: 'ATR trend follower', pane: 'over', p: { n: 10, k: 3 }, col: ['#2563eb', '#94a3b8'], calc: (c, p) => {
     const a = ta.atr(c, p.n), up = nan(c.length), dn = nan(c.length), line = nan(c.length), dir = nan(c.length);
     for (let i = 0; i < c.length; i++) {
       if (a[i] !== a[i]) continue; const hl2 = (c[i].h + c[i].l) / 2; let u = hl2 + p.k * a[i], d = hl2 - p.k * a[i];
@@ -315,7 +315,7 @@ const IND = {
     }
     return { lines: [{ name: 'ST up', v: line.map((x, i) => dir[i] === 1 ? x : NaN), colIdx: 0 }, { name: 'ST down', v: line.map((x, i) => dir[i] === -1 ? x : NaN), colIdx: 1 }], dir };
   } },
-  psar: { name: 'Parabolic SAR', desc: 'Stop and reverse dots', pane: 'over', p: { step: 0.02, max: 0.2 }, col: ['#ff7ab6'], calc: (c, p) => {
+  psar: { name: 'Parabolic SAR', desc: 'Stop and reverse dots', pane: 'over', p: { step: 0.02, max: 0.2 }, col: ['#2563eb'], calc: (c, p) => {
     const o = nan(c.length); if (c.length < 3) return { lines: [] }; let bull = c[1].c > c[0].c, af = p.step, ep = bull ? c[0].h : c[0].l, sar = bull ? c[0].l : c[0].h; o[0] = sar;
     for (let i = 1; i < c.length; i++) {
       sar = sar + af * (ep - sar);
@@ -325,34 +325,40 @@ const IND = {
     }
     return { lines: [{ name: 'SAR', v: o, type: 'dots' }] };
   } },
-  ichi: { name: 'Ichimoku Cloud', desc: 'Tenkan, Kijun, Senkou A/B, Chikou', pane: 'over', p: { a: 9, b: 26, c: 52 }, col: ['#58a6ff', '#e5534b', '#2bb39a', '#e2845b'], calc: (c, p) => {
+  ichi: { name: 'Ichimoku Cloud', desc: 'Tenkan, Kijun, Senkou A/B, Chikou', pane: 'over', p: { a: 9, b: 26, c: 52 }, col: ['#2563eb', '#1e3a8a', '#64748b', '#94a3b8'], calc: (c, p) => {
     const H = c.map(x => x.h), L = c.map(x => x.l), mid = n => { const h = ta.hh(H, n), l = ta.ll(L, n); return h.map((x, i) => (x + l[i]) / 2); };
     const t = mid(p.a), k = mid(p.b), sh = (a, n) => a.map((_, i) => i - n >= 0 ? a[i - n] : NaN);
     const sa = sh(t.map((x, i) => (x + k[i]) / 2), p.b), sb = sh(mid(p.c), p.b);
     return { lines: [{ name: 'Tenkan', v: t }, { name: 'Kijun', v: k }, { name: 'Span A', v: sa, colIdx: 2 }, { name: 'Span B', v: sb, colIdx: 3 }], fill: [2, 3] };
   } },
-  vol: { name: 'Volume', desc: 'Traded volume with MA', pane: 'sub', p: { n: 20 }, col: ['#6b7686', '#e2b44c'], calc: (c, p) => ({ lines: [{ name: 'Volume', v: c.map(x => x.v), type: 'hist', upDown: true }, { name: 'MA', v: ta.sma(c.map(x => x.v), p.n), colIdx: 1 }] }) },
-  rsi: { name: 'RSI', desc: 'Relative strength index', pane: 'sub', p: { n: 14 }, col: ['#b794f6'], calc: (c, p) => ({ lines: [{ name: 'RSI', v: ta.rsi(ta.src(c), p.n) }], levels: [30, 50, 70], range: [0, 100] }) },
-  macd: { name: 'MACD', desc: 'Moving average convergence divergence', pane: 'sub', p: { f: 12, s: 26, g: 9 }, col: ['#58a6ff', '#e2b44c', '#6b7686'], calc: (c, p) => { const s = ta.src(c), m = ta.sub(ta.ema(s, p.f), ta.ema(s, p.s)), g = ta.ema(m, p.g); return { lines: [{ name: 'Hist', v: ta.sub(m, g), type: 'hist', sign: true, colIdx: 2 }, { name: 'MACD', v: m }, { name: 'Signal', v: g, colIdx: 1 }], levels: [0] }; } },
-  stoch: { name: 'Stochastic', desc: '%K / %D', pane: 'sub', p: { k: 14, d: 3 }, col: ['#58a6ff', '#e2b44c'], calc: (c, p) => { const h = ta.hh(c.map(x => x.h), p.k), l = ta.ll(c.map(x => x.l), p.k), k = c.map((x, i) => 100 * (x.c - l[i]) / ((h[i] - l[i]) || 1)); return { lines: [{ name: '%K', v: k }, { name: '%D', v: ta.sma(k, p.d), colIdx: 1 }], levels: [20, 80], range: [0, 100] }; } },
-  atr: { name: 'ATR', desc: 'Average true range', pane: 'sub', p: { n: 14 }, col: ['#ff9f6b'], calc: (c, p) => ({ lines: [{ name: 'ATR', v: ta.atr(c, p.n) }] }) },
-  adx: { name: 'ADX / DMI', desc: 'Trend strength', pane: 'sub', p: { n: 14 }, col: ['#e2b44c', '#2bb39a', '#e5534b'], calc: (c, p) => {
+  vol: { name: 'Volume', desc: 'Traded volume with MA', pane: 'sub', p: { n: 20 }, col: ['#94a3b8', '#1e3a8a'], calc: (c, p) => ({ lines: [{ name: 'Volume', v: c.map(x => x.v), type: 'hist', upDown: true }, { name: 'MA', v: ta.sma(c.map(x => x.v), p.n), colIdx: 1 }] }) },
+  rsi: { name: 'RSI', desc: 'Relative strength index', pane: 'sub', p: { n: 14 }, col: ['#2563eb'], calc: (c, p) => ({ lines: [{ name: 'RSI', v: ta.rsi(ta.src(c), p.n) }], levels: [30, 50, 70], range: [0, 100] }) },
+  macd: { name: 'MACD', desc: 'Moving average convergence divergence', pane: 'sub', p: { f: 12, s: 26, g: 9 }, col: ['#2563eb', '#1e3a8a', '#94a3b8'], calc: (c, p) => { const s = ta.src(c), m = ta.sub(ta.ema(s, p.f), ta.ema(s, p.s)), g = ta.ema(m, p.g); return { lines: [{ name: 'Hist', v: ta.sub(m, g), type: 'hist', sign: true, colIdx: 2 }, { name: 'MACD', v: m }, { name: 'Signal', v: g, colIdx: 1 }], levels: [0] }; } },
+  stoch: { name: 'Stochastic', desc: '%K / %D', pane: 'sub', p: { k: 14, d: 3 }, col: ['#2563eb', '#1e3a8a'], calc: (c, p) => { const h = ta.hh(c.map(x => x.h), p.k), l = ta.ll(c.map(x => x.l), p.k), k = c.map((x, i) => 100 * (x.c - l[i]) / ((h[i] - l[i]) || 1)); return { lines: [{ name: '%K', v: k }, { name: '%D', v: ta.sma(k, p.d), colIdx: 1 }], levels: [20, 80], range: [0, 100] }; } },
+  atr: { name: 'ATR', desc: 'Average true range', pane: 'sub', p: { n: 14 }, col: ['#64748b'], calc: (c, p) => ({ lines: [{ name: 'ATR', v: ta.atr(c, p.n) }] }) },
+  adx: { name: 'ADX / DMI', desc: 'Trend strength', pane: 'sub', p: { n: 14 }, col: ['#1e3a8a', '#2563eb', '#94a3b8'], calc: (c, p) => {
     const pd = nan(c.length), md = nan(c.length); for (let i = 1; i < c.length; i++) { const u = c[i].h - c[i - 1].h, d = c[i - 1].l - c[i].l; pd[i] = u > d && u > 0 ? u : 0; md[i] = d > u && d > 0 ? d : 0; }
     const a = ta.atr(c, p.n), pi = ta.rma(pd, p.n).map((x, i) => 100 * x / a[i]), mi = ta.rma(md, p.n).map((x, i) => 100 * x / a[i]);
     const dx = pi.map((x, i) => 100 * Math.abs(x - mi[i]) / ((x + mi[i]) || 1));
     return { lines: [{ name: 'ADX', v: ta.rma(dx, p.n) }, { name: '+DI', v: pi, colIdx: 1 }, { name: '-DI', v: mi, colIdx: 2 }], levels: [20, 40] };
   } },
-  cci: { name: 'CCI', desc: 'Commodity channel index', pane: 'sub', p: { n: 20 }, col: ['#7ee0c3'], calc: (c, p) => { const s = ta.src(c, 'hlc3'), m = ta.sma(s, p.n), o = nan(c.length); for (let i = p.n - 1; i < c.length; i++) { let d = 0; for (let j = 0; j < p.n; j++) d += Math.abs(s[i - j] - m[i]); d /= p.n; o[i] = (s[i] - m[i]) / (0.015 * (d || 1)); } return { lines: [{ name: 'CCI', v: o }], levels: [-100, 0, 100] }; } },
-  wr: { name: 'Williams %R', desc: 'Overbought / oversold', pane: 'sub', p: { n: 14 }, col: ['#ff7ab6'], calc: (c, p) => { const h = ta.hh(c.map(x => x.h), p.n), l = ta.ll(c.map(x => x.l), p.n); return { lines: [{ name: '%R', v: c.map((x, i) => -100 * (h[i] - x.c) / ((h[i] - l[i]) || 1)) }], levels: [-80, -20], range: [-100, 0] }; } },
-  mfi: { name: 'MFI', desc: 'Money flow index', pane: 'sub', p: { n: 14 }, col: ['#f2c94c'], calc: (c, p) => { const tp = ta.src(c, 'hlc3'), o = nan(c.length); for (let i = p.n; i < c.length; i++) { let pos = 0, neg = 0; for (let j = 0; j < p.n; j++) { const k = i - j, f = tp[k] * c[k].v; if (tp[k] > tp[k - 1]) pos += f; else neg += f; } o[i] = neg === 0 ? 100 : 100 - 100 / (1 + pos / neg); } return { lines: [{ name: 'MFI', v: o }], levels: [20, 80], range: [0, 100] }; } },
-  roc: { name: 'Rate of change', desc: 'Momentum in %', pane: 'sub', p: { n: 12 }, col: ['#58a6ff'], calc: (c, p) => ({ lines: [{ name: 'ROC', v: c.map((x, i) => i >= p.n ? 100 * (x.c / c[i - p.n].c - 1) : NaN) }], levels: [0] }) },
-  obv: { name: 'On-balance volume', desc: 'Cumulative signed volume', pane: 'sub', p: {}, col: ['#b794f6'], calc: c => { let s = 0; return { lines: [{ name: 'OBV', v: c.map((x, i) => { if (i) s += x.c > c[i - 1].c ? x.v : x.c < c[i - 1].c ? -x.v : 0; return s; }) }] }; } }
+  cci: { name: 'CCI', desc: 'Commodity channel index', pane: 'sub', p: { n: 20 }, col: ['#2563eb'], calc: (c, p) => { const s = ta.src(c, 'hlc3'), m = ta.sma(s, p.n), o = nan(c.length); for (let i = p.n - 1; i < c.length; i++) { let d = 0; for (let j = 0; j < p.n; j++) d += Math.abs(s[i - j] - m[i]); d /= p.n; o[i] = (s[i] - m[i]) / (0.015 * (d || 1)); } return { lines: [{ name: 'CCI', v: o }], levels: [-100, 0, 100] }; } },
+  wr: { name: 'Williams %R', desc: 'Overbought / oversold', pane: 'sub', p: { n: 14 }, col: ['#64748b'], calc: (c, p) => { const h = ta.hh(c.map(x => x.h), p.n), l = ta.ll(c.map(x => x.l), p.n); return { lines: [{ name: '%R', v: c.map((x, i) => -100 * (h[i] - x.c) / ((h[i] - l[i]) || 1)) }], levels: [-80, -20], range: [-100, 0] }; } },
+  mfi: { name: 'MFI', desc: 'Money flow index', pane: 'sub', p: { n: 14 }, col: ['#1e3a8a'], calc: (c, p) => { const tp = ta.src(c, 'hlc3'), o = nan(c.length); for (let i = p.n; i < c.length; i++) { let pos = 0, neg = 0; for (let j = 0; j < p.n; j++) { const k = i - j, f = tp[k] * c[k].v; if (tp[k] > tp[k - 1]) pos += f; else neg += f; } o[i] = neg === 0 ? 100 : 100 - 100 / (1 + pos / neg); } return { lines: [{ name: 'MFI', v: o }], levels: [20, 80], range: [0, 100] }; } },
+  roc: { name: 'Rate of change', desc: 'Momentum in %', pane: 'sub', p: { n: 12 }, col: ['#2563eb'], calc: (c, p) => ({ lines: [{ name: 'ROC', v: c.map((x, i) => i >= p.n ? 100 * (x.c / c[i - p.n].c - 1) : NaN) }], levels: [0] }) },
+  obv: { name: 'On-balance volume', desc: 'Cumulative signed volume', pane: 'sub', p: {}, col: ['#64748b'], calc: c => { let s = 0; return { lines: [{ name: 'OBV', v: c.map((x, i) => { if (i) s += x.c > c[i - 1].c ? x.v : x.c < c[i - 1].c ? -x.v : 0; return s; }) }] }; } }
 };
 /* ---------- Chart engine (canvas) ---------- */
 const $ = id => document.getElementById(id);
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const Active = []; let UID = 1;
-const PAL = ['#58a6ff', '#e2b44c', '#b794f6', '#2bb39a', '#ff9f6b', '#ff7ab6', '#7ee0c3'];
+const PAL = ['#2563eb', '#1e3a8a', '#64748b', '#94a3b8', '#3b82f6', '#475569', '#bfdbfe'];
+const LEGACY_COLORS = {
+  '#e2b44c': '#1e3a8a', '#f2c94c': '#1e3a8a', '#58a6ff': '#2563eb',
+  '#2bb39a': '#2563eb', '#e5534b': '#94a3b8', '#b794f6': '#64748b',
+  '#ff9f6b': '#64748b', '#ff7ab6': '#94a3b8', '#7ee0c3': '#94a3b8',
+  '#c792ea': '#64748b', '#e2845b': '#94a3b8', '#6b7686': '#64748b'
+};
 const dpOf = () => SYMS[S.sym].dp;
 function fmtv(v) { if (v !== v || v == null) return '–'; const a = Math.abs(v); return a >= 10000 ? v.toFixed(0) : a >= 1000 ? v.toFixed(1) : a >= 10 ? v.toFixed(2) : v.toFixed(3); }
 function niceTicks(min, max, n) {
@@ -425,26 +431,28 @@ CH.draw = function () {
   if (CH.type === 'line' || CH.type === 'area') { lo = Infinity; hi = -Infinity; for (let i = i0; i <= i1; i++) { lo = Math.min(lo, cs[i].c); hi = Math.max(hi, cs[i].c); } }
   const pad = (hi - lo) * 0.08 || hi * 0.001; pp.min = lo - pad; pp.max = hi + pad;
   ctx.font = '11px ' + cssv('--mono');
-  // price grid + labels
+  // price and time labels
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, PW, ph); ctx.clip();
   const ticks = niceTicks(pp.min, pp.max, Math.max(3, ph / 60));
-  ctx.strokeStyle = LN; ctx.lineWidth = 1; ctx.beginPath();
-  ticks.forEach(v => { const y = Math.round(CH.yP(pp, v)) + 0.5; ctx.moveTo(0, y); ctx.lineTo(PW, y); });
   const stepB = Math.max(1, Math.ceil(100 / bw)); const times = [];
-  for (let i = Math.ceil(i0 / stepB) * stepB; i <= i1; i += stepB) { const x = Math.round(CH.x(i)) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, H - AY); times.push([x, i]); }
-  ctx.stroke();
+  for (let i = Math.ceil(i0 / stepB) * stepB; i <= i1; i += stepB) times.push([CH.x(i), i]);
   // series
   const bwc = Math.max(1, Math.floor(bw * 0.72));
   if (CH.type === 'line' || CH.type === 'area') {
     ctx.beginPath(); for (let i = i0; i <= i1; i++) { const x = CH.x(i), y = CH.yP(pp, cs[i].c); i === i0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
-    ctx.strokeStyle = cssv('--gold'); ctx.lineWidth = 1.6; ctx.stroke();
-    if (CH.type === 'area') { ctx.lineTo(CH.x(i1), ph); ctx.lineTo(CH.x(i0), ph); ctx.closePath(); const g = ctx.createLinearGradient(0, 0, 0, ph); g.addColorStop(0, 'rgba(226,180,76,.28)'); g.addColorStop(1, 'rgba(226,180,76,0)'); ctx.fillStyle = g; ctx.fill(); }
+    ctx.strokeStyle = cssv('--acc'); ctx.lineWidth = 1.6; ctx.stroke();
+    if (CH.type === 'area') { ctx.lineTo(CH.x(i1), ph); ctx.lineTo(CH.x(i0), ph); ctx.closePath(); const g = ctx.createLinearGradient(0, 0, 0, ph); g.addColorStop(0, 'rgba(37,99,235,.2)'); g.addColorStop(1, 'rgba(37,99,235,0)'); ctx.fillStyle = g; ctx.fill(); }
   } else {
+    const candleUp = cssv('--candleUp'), candleDown = cssv('--candleDown');
     for (let i = i0; i <= i1; i++) {
-      const k = cs[i], x = Math.round(CH.x(i)) + 0.5, up = k.c >= k.o, col = up ? UP : DN;
+      const k = cs[i], x = Math.round(CH.x(i)) + 0.5, up = k.c >= k.o, col = up ? candleUp : candleDown;
       const yo = CH.yP(pp, k.o), yc = CH.yP(pp, k.c), yh = CH.yP(pp, k.h), yl = CH.yP(pp, k.l);
-      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
-      if (CH.type === 'bar') { ctx.beginPath(); ctx.moveTo(x, yh); ctx.lineTo(x, yl); ctx.moveTo(x - bwc / 2, yo); ctx.lineTo(x, yo); ctx.moveTo(x, yc); ctx.lineTo(x + bwc / 2, yc); ctx.stroke(); continue; }
+      ctx.fillStyle = col;
+      if (CH.type === 'bar') {
+        ctx.strokeStyle = up ? candleUp : candleDown; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, yh); ctx.lineTo(x, yl); ctx.moveTo(x - bwc / 2, yo); ctx.lineTo(x, yo); ctx.moveTo(x, yc); ctx.lineTo(x + bwc / 2, yc); ctx.stroke(); continue;
+      }
+      ctx.strokeStyle = up ? candleUp : candleDown; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(x, yh); ctx.lineTo(x, yl); ctx.stroke();
       const top = Math.min(yo, yc), hh = Math.max(1, Math.abs(yc - yo)), bx = Math.round(x - bwc / 2);
       if (CH.type === 'hollow' && up) { ctx.fillStyle = BG; ctx.fillRect(bx, top, bwc, hh); ctx.strokeRect(bx + 0.5, top + 0.5, Math.max(0, bwc - 1), Math.max(0, hh - 1)); }
@@ -453,7 +461,7 @@ CH.draw = function () {
   }
   // overlays
   CH.res.filter(x => x.a.pane === 'over').forEach(R => {
-    if (R.r.fill) { const A = R.r.lines[R.r.fill[0]].v, B = R.r.lines[R.r.fill[1]].v; for (let i = Math.max(i0, 1); i <= i1; i++) { if ([A[i], B[i], A[i - 1], B[i - 1]].some(v => v !== v)) continue; ctx.fillStyle = A[i] >= B[i] ? 'rgba(43,179,154,.13)' : 'rgba(229,83,75,.13)'; ctx.beginPath(); ctx.moveTo(CH.x(i - 1), CH.yP(pp, A[i - 1])); ctx.lineTo(CH.x(i), CH.yP(pp, A[i])); ctx.lineTo(CH.x(i), CH.yP(pp, B[i])); ctx.lineTo(CH.x(i - 1), CH.yP(pp, B[i - 1])); ctx.fill(); } }
+    if (R.r.fill) { const A = R.r.lines[R.r.fill[0]].v, B = R.r.lines[R.r.fill[1]].v; for (let i = Math.max(i0, 1); i <= i1; i++) { if ([A[i], B[i], A[i - 1], B[i - 1]].some(v => v !== v)) continue; ctx.fillStyle = A[i] >= B[i] ? 'rgba(37,99,235,.13)' : 'rgba(148,163,184,.16)'; ctx.beginPath(); ctx.moveTo(CH.x(i - 1), CH.yP(pp, A[i - 1])); ctx.lineTo(CH.x(i), CH.yP(pp, A[i])); ctx.lineTo(CH.x(i), CH.yP(pp, B[i])); ctx.lineTo(CH.x(i - 1), CH.yP(pp, B[i - 1])); ctx.fill(); } }
     R.r.lines.forEach((ln, li) => strokeLine(ln, lineCol(R.a, ln, li), pp, i0, i1));
   });
   CH.drawShapes(ctx, pp);
@@ -466,8 +474,8 @@ CH.draw = function () {
   ticks.forEach(v => ctx.fillText(v.toFixed(dpOf()), PW + 8, CH.yP(pp, v)));
   const last = c[n - 1], yl = CH.yP(pp, last.c), upL = last.c >= last.o;
   if (yl > 0 && yl < ph) {
-    ctx.setLineDash([3, 3]); ctx.strokeStyle = upL ? UP : DN; ctx.beginPath(); ctx.moveTo(0, yl); ctx.lineTo(PW, yl); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = upL ? UP : DN; ctx.fillRect(PW, yl - 17, AX, 34); ctx.fillStyle = '#071014'; ctx.font = '600 11px ' + cssv('--mono'); ctx.fillText(last.c.toFixed(dpOf()), PW + 6, yl - 6);
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = cssv('--bid'); ctx.beginPath(); ctx.moveTo(0, yl); ctx.lineTo(PW, yl); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = cssv('--bid'); ctx.fillRect(PW, yl - 17, AX, 34); ctx.fillStyle = '#ffffff'; ctx.font = '600 11px ' + cssv('--mono'); ctx.fillText(last.c.toFixed(dpOf()), PW + 6, yl - 6);
     const rem = Math.max(0, last.t + TFS[S.tf] - Math.floor(Date.now() / 1000)), cd = rem >= 3600 ? `${Math.floor(rem / 3600)}:${p2(Math.floor(rem % 3600 / 60))}:${p2(rem % 60)}` : `${p2(Math.floor(rem / 60))}:${p2(rem % 60)}`;
     ctx.font = '11px ' + cssv('--mono'); ctx.fillText(cd, PW + 6, yl + 7);
   }
@@ -523,15 +531,15 @@ CH.drawCross = function (ctx) {
   const x = Math.round(CH.x(i)) + 0.5, p = CH.paneAt(m.y), MU = cssv('--mut');
   ctx.setLineDash([4, 4]); ctx.strokeStyle = MU; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, CH.H - CH.AY); ctx.moveTo(0, m.y + 0.5); ctx.lineTo(CH.PW, m.y + 0.5); ctx.stroke(); ctx.setLineDash([]);
   ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = '11px ' + cssv('--mono');
-  if (p && p.max !== undefined) { const v = CH.valAt(p, m.y), t = p.kind === 'price' ? v.toFixed(dpOf()) : fmtv(v); ctx.fillStyle = '#2a313c'; ctx.fillRect(CH.PW, m.y - 9, CH.AX, 18); ctx.fillStyle = '#fff'; ctx.fillText(t, CH.PW + 6, m.y); }
-  const tt = fmtT(c[i].t, true), w = ctx.measureText(tt).width + 14; ctx.fillStyle = '#2a313c'; ctx.fillRect(Math.min(CH.PW - w, Math.max(0, x - w / 2)), CH.H - CH.AY + 2, w, 18); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(tt, Math.min(CH.PW - w, Math.max(0, x - w / 2)) + w / 2, CH.H - CH.AY / 2 + 1);
+  if (p && p.max !== undefined) { const v = CH.valAt(p, m.y), t = p.kind === 'price' ? v.toFixed(dpOf()) : fmtv(v); ctx.fillStyle = cssv('--panel2'); ctx.fillRect(CH.PW, m.y - 9, CH.AX, 18); ctx.fillStyle = cssv('--txt'); ctx.fillText(t, CH.PW + 6, m.y); }
+  const tt = fmtT(c[i].t, true), w = ctx.measureText(tt).width + 14; ctx.fillStyle = cssv('--panel2'); ctx.fillRect(Math.min(CH.PW - w, Math.max(0, x - w / 2)), CH.H - CH.AY + 2, w, 18); ctx.fillStyle = cssv('--txt'); ctx.textAlign = 'center'; ctx.fillText(tt, Math.min(CH.PW - w, Math.max(0, x - w / 2)) + w / 2, CH.H - CH.AY / 2 + 1);
 };
 /* ---------- Drawing tools + mouse/touch interaction ---------- */
 const TOOLS = [
   ['cursor', '↖', 'Cursor / select'], ['trend', '╱', 'Trend line'], ['ray', '↗', 'Ray'], ['hline', '—', 'Horizontal line'],
   ['vline', '|', 'Vertical line'], ['rect', '▭', 'Rectangle'], ['fib', 'Fib', 'Fib retracement'], ['measure', '↔', 'Measure'], ['text', 'T', 'Text note']
 ];
-const DCOL = '#e2b44c';
+const DCOL = '#1e3a8a';
 const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 function loadDraws() { try { CH.draws = JSON.parse(localStorage.getItem('mc_draw_' + S.sym) || '[]'); } catch (e) { CH.draws = []; } CH.sel = -1; }
 function saveDraws() { try { localStorage.setItem('mc_draw_' + S.sym, JSON.stringify(CH.draws)); } catch (e) { /* storage blocked */ } }
@@ -569,9 +577,9 @@ CH.drawShapes = function (ctx) {
       ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
     } else if (d.type === 'measure' && d.pts[1]) {
       const dp = d.pts[1].p - d.pts[0].p, up = dp >= 0, bars = Math.round(CH.tToI(d.pts[1].t) - CH.tToI(d.pts[0].t)), c2 = up ? cssv('--up') : cssv('--dn'); ctx.strokeStyle = c2; ctx.fillStyle = c2; ctx.globalAlpha = 0.12; ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)); ctx.globalAlpha = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      const txt = `${dp >= 0 ? '+' : ''}${dp.toFixed(dpOf())} (${(dp / d.pts[0].p * 100).toFixed(2)}%)  ${bars} bars`, w = ctx.measureText(txt).width + 12, bx = (a.x + b.x) / 2 - w / 2, by = up ? Math.min(a.y, b.y) - 26 : Math.max(a.y, b.y) + 8; ctx.fillStyle = c2; ctx.fillRect(bx, by, w, 18); ctx.fillStyle = '#071014'; ctx.fillText(txt, bx + 6, by + 9);
+      const txt = `${dp >= 0 ? '+' : ''}${dp.toFixed(dpOf())} (${(dp / d.pts[0].p * 100).toFixed(2)}%)  ${bars} bars`, w = ctx.measureText(txt).width + 12, bx = (a.x + b.x) / 2 - w / 2, by = up ? Math.min(a.y, b.y) - 26 : Math.max(a.y, b.y) + 8; ctx.fillStyle = c2; ctx.fillRect(bx, by, w, 18); ctx.fillStyle = '#ffffff'; ctx.fillText(txt, bx + 6, by + 9);
     } else if (d.type === 'text') { ctx.font = '12px ' + cssv('--sans'); ctx.fillText(d.text || 'Note', a.x, a.y); ctx.font = '11px ' + cssv('--mono'); }
-    if (sel) [a, b].forEach(q => { ctx.fillStyle = '#fff'; ctx.fillRect(q.x - 3, q.y - 3, 6, 6); });
+    if (sel) [a, b].forEach(q => { ctx.fillStyle = cssv('--txt'); ctx.fillRect(q.x - 3, q.y - 3, 6, 6); });
   });
 };
 function drawMattercore(ctx, pane, i0, i1) {
@@ -592,7 +600,7 @@ function drawMattercore(ctx, pane, i0, i1) {
     if (p.showRiskLabels) {
       const dp = dpOf(), text = `${buy ? 'BUY' : 'SELL'} ${s.score}/10  E1 ${s.entry.toFixed(dp)}  SL ${s.stop.toFixed(dp)}  T1 ${s.tp1.toFixed(dp)}  T2 ${s.tp2.toFixed(dp)}  T3 ${s.tp3.toFixed(dp)}`;
       const w = Math.min(CH.PW - 8, ctx.measureText(text).width + 12), bx = Math.max(4, Math.min(CH.PW - w - 4, x + 7)), by = buy ? y - 43 : y + 23;
-      ctx.fillStyle = 'rgba(17,20,26,.94)'; ctx.fillRect(bx, by - 9, w, 18);
+      ctx.fillStyle = 'rgba(245,248,252,.96)'; ctx.fillRect(bx, by - 9, w, 18);
       ctx.strokeStyle = buy ? cssv('--up') : cssv('--dn'); ctx.strokeRect(bx, by - 9, w, 18);
       ctx.fillStyle = cssv('--txt'); ctx.textAlign = 'left'; ctx.fillText(text, bx + 6, by);
     }
@@ -663,16 +671,11 @@ function clampView() {
 function legend() {
   const c = S.candles, i = CH.hoverI >= 0 ? CH.hoverI : c.length - 1, k = c[i], el = $('legend'); if (!k) { el.innerHTML = ''; return; }
   const prev = c[i - 1] ? c[i - 1].c : k.o, ch = k.c - prev, cl = ch >= 0 ? 'up' : 'dn', d = dpOf();
-  let h = `<div class="l1"><b style="color:var(--${S.sym === 'XAUUSD' ? 'gold' : 'silver'})">${S.sym}</b> <span class="mu">${S.tf} · BINANCE PERP</span> <span>O <b class="${cl}">${k.o.toFixed(d)}</b></span><span>H <b class="${cl}">${k.h.toFixed(d)}</b></span><span>L <b class="${cl}">${k.l.toFixed(d)}</b></span><span>C <b class="${cl}">${k.c.toFixed(d)}</b></span><span class="${cl}">${ch >= 0 ? '+' : ''}${ch.toFixed(d)} (${(ch / prev * 100).toFixed(2)}%)</span></div>`;
+  let h = `<div class="l1"><b style="color:var(--${S.sym === 'XAUUSD' ? 'gold' : 'silver'})">${S.sym}</b> <span class="mu">${S.tf} · PERP</span> <span>O <b class="${cl}">${k.o.toFixed(d)}</b></span><span>H <b class="${cl}">${k.h.toFixed(d)}</b></span><span>L <b class="${cl}">${k.l.toFixed(d)}</b></span><span>C <b class="${cl}">${k.c.toFixed(d)}</b></span><span class="${cl}">${ch >= 0 ? '+' : ''}${ch.toFixed(d)} (${(ch / prev * 100).toFixed(2)}%)</span></div>`;
   CH.res.filter(x => x.a.pane === 'over' && x.a.id !== 'mattercore').forEach(R => {
     const vals = R.r.lines.filter(l => l.v[i] === l.v[i]).map((l, li) => `<span style="color:${lineCol(R.a, l, li)}">${fmtv(l.v[i])}</span>`).join(' ');
     h += `<div class="row"><span>${R.a.name} ${Object.values(R.a.p).join(',')}</span>${vals}${R.err ? `<span class="dn">${R.err.slice(0, 60)}</span>` : ''}<button data-rm="${R.a.uid}" title="Remove">✕</button></div>`;
   });
-  const mc = MC.result && MC.result.current;
-  if (MC.enabled && mc) {
-    const side = mc.lastSignal ? (mc.lastSignal.dir === 1 ? ' · BUY' : ' · SELL') : '';
-    h += `<div class="row"><button data-mc-open>MATTERCORE</button><span class="mu">Score ${mc.bullishScore}/${mc.bearishScore}${side}</span></div>`;
-  }
   el.innerHTML = h;
 }
 $('legend').addEventListener('click', e => {
@@ -698,19 +701,25 @@ const MC_DEFAULTS = {
   showMonthlyStats: true, statsMonths: 12, statsMaxBars: 200
 };
 const MC_THEME_DEFAULTS = {
-  bg: '#0a0c0f', panel: '#11141a', panel2: '#171b22', line: '#222831', txt: '#d6dbe2',
-  mut: '#7a8594', gold: '#e2b44c', silver: '#b4becb', up: '#2bb39a', dn: '#e5534b', acc: '#e2b44c'
+  bg: '#ffffff', panel: '#ffffff', panel2: '#f5f8fc', line: '#dbe3ec', txt: '#111827',
+  mut: '#64748b', gold: '#2563eb', silver: '#94a3b8', up: '#2563eb', dn: '#94a3b8', acc: '#1e3a8a', bid: '#1e3a8a',
+  candleUp: '#2563eb', candleDown: '#dc2626'
+};
+const MC_DARK_THEME = {
+  bg: '#1a2638', panel: '#111827', panel2: '#1f2937', line: '#3b4b62', txt: '#e5e7eb',
+  mut: '#94a3b8', gold: '#60a5fa', silver: '#64748b', up: '#60a5fa', dn: '#94a3b8', acc: '#1d4ed8', bid: '#1e40af',
+  candleUp: '#ffffff', candleDown: '#ef4444'
 };
 const MC_PLOT_DEFAULTS = {
-  crtHigh: '#e5534b', crtLow: '#2bb39a', ema9: '#f2c94c', ema21: '#ff9f6b',
-  sma50: '#58a6ff', buy: '#2bb39a', sell: '#e5534b', bullFvg: '#e2b44c',
-  bearFvg: '#ff7ab6', entry1: '#f2c94c', entry2: '#58a6ff', stop: '#e5534b', target: '#2bb39a'
+  crtHigh: '#94a3b8', crtLow: '#2563eb', ema9: '#1e3a8a', ema21: '#2563eb',
+  sma50: '#64748b', buy: '#2563eb', sell: '#94a3b8', bullFvg: '#2563eb',
+  bearFvg: '#94a3b8', entry1: '#000000', entry2: '#000000', stop: '#dc2626', target: '#16a34a'
 };
 const MC_PLOT_KEYS = Object.keys(MC_PLOT_DEFAULTS);
 const MC_THEME_FIELDS = [
   ['bg', 'Chart / page background'], ['panel', 'Side panels'], ['panel2', 'Card background'],
   ['line', 'Chart grid / borders'], ['txt', 'Text'], ['mut', 'Muted text'],
-  ['up', 'Bullish candles'], ['dn', 'Bearish candles'], ['gold', 'Brand gold'], ['acc', 'Accent']
+  ['up', 'Buy candles'], ['dn', 'Sell candles'], ['gold', 'Brand blue'], ['acc', 'Navy accent']
 ];
 const MC_PLOT_FIELDS = [
   ['crtHigh', 'CRT high'], ['crtLow', 'CRT low'], ['ema9', 'EMA 9'], ['ema21', 'EMA 21'],
@@ -718,10 +727,12 @@ const MC_PLOT_FIELDS = [
   ['bullFvg', 'Bullish FVG'], ['bearFvg', 'Bearish FVG'], ['entry1', 'Entry 1'],
   ['entry2', 'Averaging entry'], ['stop', 'Stop loss'], ['target', 'Take profits']
 ];
+const initialThemeMode = store.get('mc_theme_mode_v1', 'light') === 'dark' ? 'dark' : 'light';
 const MC = {
   config: Object.assign({}, MC_DEFAULTS, store.get('mc_settings_v2', {})),
-  theme: Object.assign({}, MC_THEME_DEFAULTS, store.get('mc_theme_v1', {})),
-  plotColors: Object.assign({}, MC_PLOT_DEFAULTS, store.get('mc_plot_colors_v1', {})),
+  themeMode: initialThemeMode,
+  theme: Object.assign({}, initialThemeMode === 'dark' ? MC_DARK_THEME : MC_THEME_DEFAULTS, store.get('mc_theme_v4', {})),
+  plotColors: Object.assign({}, MC_PLOT_DEFAULTS, store.get('mc_plot_colors_v2', {})),
   enabled: store.get('mc_enabled_v2', true),
   alerts: store.get('mc_alerts_v2', true),
   lastAlertKey: '',
@@ -734,11 +745,37 @@ const MC = {
 };
 MC.indicator.p = MC.config;
 MC.indicator.cols = MC_PLOT_KEYS.map(k => MC.plotColors[k]);
+function applyModePlotColors() {
+  const dark = MC.themeMode === 'dark';
+  Object.assign(MC.plotColors, {
+    entry1: dark ? '#ffffff' : '#000000',
+    entry2: dark ? '#ffffff' : '#000000',
+    stop: dark ? '#ef4444' : '#dc2626',
+    target: dark ? '#22c55e' : '#16a34a'
+  });
+}
 function applyMCColors() {
   Object.keys(MC_THEME_DEFAULTS).forEach(k => document.documentElement.style.setProperty('--' + k, MC.theme[k]));
   MC.indicator.cols = MC_PLOT_KEYS.map(k => MC.plotColors[k]);
 }
+function updateThemeToggle() {
+  const b = $('themeToggle');
+  b.textContent = MC.themeMode === 'dark' ? 'Light mode' : 'Dark mode';
+  b.setAttribute('aria-pressed', String(MC.themeMode === 'dark'));
+}
+applyModePlotColors();
+store.set('mc_plot_colors_v2', MC.plotColors);
 applyMCColors();
+updateThemeToggle();
+$('themeToggle').onclick = () => {
+  MC.themeMode = MC.themeMode === 'dark' ? 'light' : 'dark';
+  MC.theme = Object.assign({}, MC.themeMode === 'dark' ? MC_DARK_THEME : MC_THEME_DEFAULTS);
+  applyModePlotColors();
+  store.set('mc_theme_mode_v1', MC.themeMode);
+  store.set('mc_theme_v4', MC.theme);
+  store.set('mc_plot_colors_v2', MC.plotColors);
+  applyMCColors(); updateThemeToggle(); CH.render();
+};
 store.set('mc_settings_v2', MC.config);
 const MC_FIELD_GROUPS = [
   ['CRT / SMT / SMC', [
@@ -1075,7 +1112,6 @@ $('tools').addEventListener('click', e => {
   else if (b.id === 'tFit') { CH.resetView(); CH.render(); }
 });
 $('ctype').addEventListener('change', e => { CH.type = e.target.value; store.set('mc_ctype', CH.type); CH.compute(); CH.render(); });
-$('btnInd').onclick = openPicker; $('btnMine').onclick = () => openEditor();
 $('mclose').onclick = () => $('modal').classList.remove('show');
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') $('modal').classList.remove('show'); });
 function showModal(title, html) { $('mtitle').textContent = title; $('mbody').innerHTML = html; $('modal').classList.add('show'); }
@@ -1124,7 +1160,6 @@ const TABS = [['mkt', 'Market'], ['ana', 'Analysis'], ['mc', 'MATTERCORE'], ['in
 function buildTabs() { $('tabs').innerHTML = TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join(''); }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; buildTabs(); renderPane(); });
 function openMattercorePanel() { tab = 'mc'; buildTabs(); renderPane(); }
-$('btnMatter').onclick = openMattercorePanel;
 const pct = v => (v >= 0 ? '+' : '') + v.toFixed(2) + '%';
 
 function sessionsHTML() {
@@ -1300,15 +1335,16 @@ function applyMCColorChange(input, plot) {
   const colors = plot ? MC.plotColors : MC.theme;
   if (!Object.prototype.hasOwnProperty.call(colors, key) || !/^#[0-9a-f]{6}$/i.test(input.value)) return;
   colors[key] = input.value.toLowerCase();
-  store.set(plot ? 'mc_plot_colors_v1' : 'mc_theme_v1', colors);
+  store.set(plot ? 'mc_plot_colors_v2' : 'mc_theme_v4', colors);
   applyMCColors(); CH.compute(); legend(); CH.render();
   if (tab === 'mc') renderPane();
 }
 function restoreMCColors() {
-  MC.theme = Object.assign({}, MC_THEME_DEFAULTS);
+  MC.theme = Object.assign({}, MC.themeMode === 'dark' ? MC_DARK_THEME : MC_THEME_DEFAULTS);
   MC.plotColors = Object.assign({}, MC_PLOT_DEFAULTS);
-  store.set('mc_theme_v1', MC.theme);
-  store.set('mc_plot_colors_v1', MC.plotColors);
+  applyModePlotColors();
+  store.set('mc_theme_v4', MC.theme);
+  store.set('mc_plot_colors_v2', MC.plotColors);
   applyMCColors(); CH.compute(); legend(); CH.render();
   if (tab === 'mc') renderPane();
 }
@@ -1407,7 +1443,7 @@ hooks.onData = (reset, added, live, barClosed) => {
 hooks.onTick = () => { if (tab === 'mkt') renderPane(); };
 hooks.onStatus = (kind, txt) => {
   $('dot').className = kind === 'live' ? 'live' : kind === 'demo' ? 'demo' : ''; $('stxt').textContent = txt;
-  const b = $('banner'); if (kind === 'demo') { b.style.display = 'block'; b.textContent = 'Live feed unreachable. Showing simulated DEMO prices. Open this file directly in Chrome, Edge or Firefox and check that fapi.binance.com is not blocked on your network.'; } else b.style.display = 'none';
+  const b = $('banner'); if (kind === 'demo') { b.style.display = 'block'; b.textContent = 'Live feed unreachable. Showing simulated DEMO prices. Check your network connection.'; } else b.style.display = 'none';
 };
 
 /* ----- boot ----- */
@@ -1417,7 +1453,12 @@ hooks.onStatus = (kind, txt) => {
   CH.type = store.get('mc_ctype', 'candle'); $('ctype').value = CH.type;
   buildBar(); buildTabs(); loadDraws();
   const saved = store.get('mc_active', null);
-  (saved || [{ id: 'ema', p: { n: 20 } }, { id: 'ema', p: { n: 50 }, cols: ['#58a6ff'] }, { id: 'vol' }]).forEach(s => addInd(s.id, s.p, s.cols));
+  const active = saved
+    ? saved.filter(s => s.id !== 'vol').map(s => Object.assign({}, s, {
+      cols: Array.isArray(s.cols) ? s.cols.map(c => typeof c === 'string' ? LEGACY_COLORS[c.toLowerCase()] || c : c) : s.cols
+    }))
+    : [{ id: 'ema', p: { n: 20 } }, { id: 'ema', p: { n: 50 }, cols: ['#2563eb'] }];
+  active.forEach(s => addInd(s.id, s.p, s.cols));
   CH.resize(); new ResizeObserver(() => CH.resize()).observe($('chartwrap'));
   renderPane(); loadSymbol(); loadTickersAndDaily();
   setInterval(() => CH.render(), 1000); setInterval(() => { if (tab === 'ana') renderPane(); }, 5000);
